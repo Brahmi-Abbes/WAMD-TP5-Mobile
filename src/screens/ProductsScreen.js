@@ -51,6 +51,11 @@ export const ProductsScreen = ({ navigation }) => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   const hasLoadedOnce = useRef(false);
+  const productsLengthRef = useRef(0);
+
+  useEffect(() => {
+    productsLengthRef.current = products.length;
+  }, [products.length]);
 
   // Debounce search query to prevent flashing and excessive API calls while typing
   useEffect(() => {
@@ -62,7 +67,7 @@ export const ProductsScreen = ({ navigation }) => {
 
   // Fetch catalog on mount, filter/search change, or API URL change
   useEffect(() => {
-    const mode = hasLoadedOnce.current ? 'search' : 'initial';
+    const mode = !hasLoadedOnce.current || productsLengthRef.current === 0 ? 'initial' : 'search';
     hasLoadedOnce.current = true;
     loadProducts({
       category: selectedCategory,
@@ -182,7 +187,17 @@ export const ProductsScreen = ({ navigation }) => {
 
       {/* Catalog Content */}
       {loading && products.length === 0 ? (
-        <LoadingSpinner message="Loading books from MongoDB..." fullScreen />
+        <LoadingSpinner
+          message="Loading books from MongoDB..."
+          subtitle={`Connecting to ${apiUrl}`}
+          actionLabel="Retry Now"
+          onAction={() =>
+            loadProducts({ category: selectedCategory, search: debouncedSearch, mode: 'initial' })
+          }
+          secondaryActionLabel="Configure Server IP"
+          onSecondaryAction={() => setIsApiModalOpen(true)}
+          fullScreen
+        />
       ) : error ? (
         <ErrorMessage
           error={error}
@@ -228,9 +243,11 @@ export const ProductsScreen = ({ navigation }) => {
       <ApiConfigModal
         visible={isApiModalOpen}
         onClose={() => setIsApiModalOpen(false)}
-        onSaved={() =>
-          loadProducts({ category: selectedCategory, search: debouncedSearch, mode: 'initial' })
-        }
+        onSaved={(savedUrl) => {
+          if (savedUrl === apiUrl) {
+            loadProducts({ category: selectedCategory, search: debouncedSearch, mode: 'initial' });
+          }
+        }}
       />
 
       {/* Protected Create Product Modal (Authenticated Users) */}

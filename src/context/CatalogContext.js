@@ -4,8 +4,9 @@
  * across Catalog List and Product Details screens.
  */
 
-import React, { createContext, useState, useCallback } from 'react';
+import React, { createContext, useState, useCallback, useRef, useEffect } from 'react';
 import { api, getErrorMessage } from '../services/api';
+import { isRequestCanceled } from '../utils/requestGuard';
 
 export const CatalogContext = createContext(null);
 
@@ -16,7 +17,27 @@ export const CatalogProvider = ({ children }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
+  const latestRequestIdRef = useRef(0);
+  const activeControllerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (activeControllerRef.current) {
+        activeControllerRef.current.abort();
+        activeControllerRef.current = null;
+      }
+    };
+  }, []);
+
   const loadProducts = useCallback(async ({ category = '', search = '', mode = 'initial' } = {}) => {
+    if (activeControllerRef.current) {
+      activeControllerRef.current.abort();
+    }
+
+    const requestId = ++latestRequestIdRef.current;
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+
     if (mode === 'initial') setLoading(true);
     else if (mode === 'search') setSearching(true);
     else if (mode === 'refresh') setRefreshing(true);
@@ -27,19 +48,31 @@ export const CatalogProvider = ({ children }) => {
       if (category) params.category = category;
       if (search && search.trim()) params.search = search.trim();
 
-      const data = await api.getProducts(params);
+      const data = await api.getProducts(params, { signal: controller.signal });
+      if (requestId !== latestRequestIdRef.current) {
+        return;
+      }
+
       if (data.success && Array.isArray(data.products)) {
         setProducts(data.products);
       } else {
         setProducts([]);
       }
     } catch (err) {
+      if (requestId !== latestRequestIdRef.current && isRequestCanceled(err)) {
+        return;
+      }
       console.warn('[Catalog] Failed to fetch products:', err.message);
       setError(getErrorMessage(err));
     } finally {
-      setLoading(false);
-      setSearching(false);
-      setRefreshing(false);
+      if (activeControllerRef.current === controller) {
+        activeControllerRef.current = null;
+      }
+      if (requestId === latestRequestIdRef.current) {
+        setLoading(false);
+        setSearching(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 

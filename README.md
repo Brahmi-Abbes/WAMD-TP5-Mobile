@@ -98,33 +98,36 @@ WAMD-TP5-Mobile/
     ├── hooks/                   # useAuth.js, useCart.js, useCatalog.js
     ├── navigation/              # AppNavigator, TabNavigator, CatalogStackNavigator, AccountStackNavigator
     ├── screens/                 # ProductsScreen, ProductDetailsScreen, CartScreen, LoginScreen, RegisterScreen, ProfileScreen
-    ├── services/                # api.js (Axios + JWT interceptors), storage.js (SecureStore + AsyncStorage)
-    └── utils/                   # alert.js (cross-platform Alert helper)
+    ├── services/                # api.js (Axios + timeout/JWT interceptors), storage.js (SecureStore + AsyncStorage)
+    └── utils/                   # alert.js, url.js (normalization), requestGuard.js (JS timeout/abort)
 ```
 
 ---
 
 ## 7. Backend & Networking Configuration (Physical Android Phone)
 
-> **Important:** On a physical phone running **Expo Go**, `http://localhost:3000` points to the **phone itself**, not your computer. You must use your host computer's **LAN IPv4 address** on the same Wi-Fi network.
+> **Important:** On a physical phone running **Expo Go**, `http://localhost:3000` points to the **phone itself** unless USB ADB reverse forwarding (`adb reverse tcp:3000 tcp:3000`) is active.
 
-### Detected Host Machine LAN IP
-- **Active Wi-Fi Adapter (`Wi-Fi 2`):** `172.23.137.120`
-- **Configured Mobile API Base URL:** `http://172.23.137.120:3000/api`
-
-### Adjusting the API URL if Your Wi-Fi IP Changes
-1. Check your computer's current Wi-Fi IPv4 address:
+### Option A: USB Debugging via ADB Reverse (Recommended on USB)
+1. Enable **USB Debugging** on your Android phone and connect it to your PC.
+2. Map port `3000` (backend) and `8081` (Metro):
    ```powershell
-   ipconfig
+   adb reverse tcp:3000 tcp:3000
+   adb reverse tcp:8081 tcp:8081
    ```
-2. Update `EXPO_PUBLIC_API_URL` in `WAMD-TP5-Mobile/.env` (and/or `HOST_LAN_IP` in `src/constants/config.js`):
+3. Set `.env` (or choose **Physical Phone via USB** in the in-app Server Modal):
    ```env
-   EXPO_PUBLIC_API_URL=http://<YOUR_PC_LAN_IP>:3000/api
+   EXPO_PUBLIC_API_URL=http://127.0.0.1:3000/api
    ```
-   - **Android Studio Emulator:** `http://10.0.2.2:3000/api`
-   - **Web Browser:** `http://localhost:3000/api`
-3. **Live In-App Adjustment (No Rebuild Needed):**
-   Tap **API: ... • Edit** on the Login screen, **Configure Server IP** on an error screen, or **Account -> Change Endpoint** to test and save a new IP directly inside Expo Go.
+4. Start Expo with `npx expo start --localhost -c`.
+
+### Option B: Wi-Fi LAN IP (Wireless Expo Go)
+- **Active Wi-Fi Adapter (`Wi-Fi 2`):** `172.23.137.120`
+- **Wi-Fi LAN API Base URL:** `http://172.23.137.120:3000/api`
+- Check `ipconfig` if your local IP changes and update `.env` (`EXPO_PUBLIC_API_URL=http://<YOUR_PC_LAN_IP>:3000/api`), OR tap **Physical Phone (Host Wi-Fi LAN)** in the in-app **Backend API Endpoint** modal.
+
+### Live In-App Adjustment (No Rebuild Needed)
+Tap **API: ... • Edit** on the Login screen, **Configure Server IP** on the loading/error screen, or **Account -> Change Endpoint** to test and save a new URL (partial addresses like `127.0.0.1` or `http://127.0.0.1:3000` are automatically normalized to include `:3000/api`).
 
 ### Windows Firewall & MongoDB Notes
 - Ensure your phone and PC are on the **same Wi-Fi network** (or mobile hotspot).

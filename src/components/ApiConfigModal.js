@@ -16,7 +16,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../hooks/useAuth';
-import { API_PRESETS, DEFAULT_API_URL, HOST_LAN_IP } from '../constants/config';
+import { API_PRESETS, DEFAULT_API_URL, HOST_LAN_IP, BACKEND_PORT } from '../constants/config';
+import { normalizeApiUrl, isLoopbackApiUrl } from '../utils/url';
 import { colors, spacing, typography, borderRadius, shadows } from '../constants/theme';
 import { showMessage } from '../utils/alert';
 
@@ -32,25 +33,32 @@ export const ApiConfigModal = ({ visible, onClose, onSaved }) => {
   }, [visible, apiUrl]);
 
   const handleSaveAndTest = async () => {
-    const trimmed = urlInput.trim();
-    if (!trimmed || !trimmed.startsWith('http')) {
-      showMessage('Invalid URL', 'Please enter a valid URL starting with http:// or https://');
+    const normalized = normalizeApiUrl(urlInput, BACKEND_PORT);
+    if (!normalized) {
+      showMessage(
+        'Invalid URL',
+        'Please enter a valid host or URL such as 127.0.0.1, http://127.0.0.1:3000/api, or your PC LAN IP.'
+      );
       return;
     }
 
+    setUrlInput(normalized);
     setTesting(true);
-    const reachable = await setApiBaseUrlOverride(trimmed);
+    const reachable = await setApiBaseUrlOverride(normalized);
     setTesting(false);
 
-    if (onSaved) onSaved(trimmed, reachable);
+    if (onSaved) onSaved(normalized, reachable);
 
     if (reachable) {
-      showMessage('Connected', `Successfully reached PageTurner backend at:\n${trimmed}`);
+      showMessage('Connected', `Successfully reached PageTurner backend at:\n${normalized}`);
       onClose();
     } else {
+      const loopback = isLoopbackApiUrl(normalized);
       showMessage(
         'Endpoint Saved (Not Reachable Yet)',
-        `Saved URL:\n${trimmed}\n\nVerify:\n1. Express backend is running (npm start).\n2. Your phone and PC are on the same Wi-Fi network.\n3. Windows Firewall allows port 3000.`
+        loopback
+          ? `Saved URL:\n${normalized}\n\nVerify:\n1. Express backend is running on port ${BACKEND_PORT}.\n2. Run "adb reverse tcp:${BACKEND_PORT} tcp:${BACKEND_PORT}" for USB debugging.`
+          : `Saved URL:\n${normalized}\n\nVerify:\n1. Express backend is running (npm start).\n2. Your phone and PC are on the same Wi-Fi network.\n3. Windows Firewall allows port ${BACKEND_PORT}.`
       );
       onClose();
     }
@@ -77,14 +85,14 @@ export const ApiConfigModal = ({ visible, onClose, onSaved }) => {
           </View>
 
           <Text style={styles.subtitle}>
-            Configure the Express REST API address. Physical Android phones running Expo Go must use your host computer's LAN IP instead of localhost.
+            Configure the Express REST API address. For USB debugging, use 127.0.0.1 with "adb reverse tcp:3000 tcp:3000". For Wi-Fi Expo Go, use your PC's LAN IP.
           </Text>
 
           <TextInput
             style={styles.input}
             value={urlInput}
             onChangeText={setUrlInput}
-            placeholder={API_PRESETS.LAN_DEVICE}
+            placeholder={API_PRESETS.USB_DEVICE}
             placeholderTextColor={colors.textLight}
             autoCapitalize="none"
             autoCorrect={false}
@@ -93,6 +101,14 @@ export const ApiConfigModal = ({ visible, onClose, onSaved }) => {
 
           <Text style={styles.presetsLabel}>Quick Presets:</Text>
           <View style={styles.presetsContainer}>
+            <TouchableOpacity
+              style={styles.presetChip}
+              onPress={() => setUrlInput(API_PRESETS.USB_DEVICE)}
+            >
+              <Text style={styles.presetChipTitle}>Physical Phone via USB (adb reverse)</Text>
+              <Text style={styles.presetChipUrl}>{API_PRESETS.USB_DEVICE}</Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={styles.presetChip}
               onPress={() => setUrlInput(API_PRESETS.LAN_DEVICE)}

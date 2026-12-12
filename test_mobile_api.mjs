@@ -4,11 +4,15 @@
  */
 
 import axios from 'axios';
+import { normalizeApiUrl } from './src/utils/url.js';
+import { executeWithTimeout, isRequestCanceled } from './src/utils/requestGuard.js';
 
-const LAN_API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://172.23.137.120:3000/api';
+const TARGET_API_URL = normalizeApiUrl(
+  process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:3000/api'
+);
 
 const client = axios.create({
-  baseURL: LAN_API_URL,
+  baseURL: TARGET_API_URL,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -20,7 +24,7 @@ const client = axios.create({
 async function runChecks() {
   console.log('====================================================================');
   console.log('  PageTurner Mobile API Integration Verification (WAMD TP5)');
-  console.log(`  Target LAN Endpoint: ${LAN_API_URL}`);
+  console.log(`  Target Endpoint: ${TARGET_API_URL}`);
   console.log('====================================================================\n');
 
   let passed = 0;
@@ -37,11 +41,64 @@ async function runChecks() {
   }
 
   try {
-    // 1. Health Check over LAN IP
+    // 0A. URL normalization checks (bare IP, missing /api, trailing slash, localhost)
+    assert(
+      normalizeApiUrl('127.0.0.1') === 'http://127.0.0.1:3000/api' &&
+        normalizeApiUrl('http://127.0.0.1:3000') === 'http://127.0.0.1:3000/api' &&
+        normalizeApiUrl('http://127.0.0.1:3000/') === 'http://127.0.0.1:3000/api' &&
+        normalizeApiUrl('http://localhost:3000/api') === 'http://localhost:3000/api' &&
+        normalizeApiUrl('ftp://127.0.0.1:3000') === '',
+      '0A. normalizeApiUrl handles bare 127.0.0.1, missing /api, and invalid schemes'
+    );
+
+    // 0B. Hard JS timeout & loading-state cleanup when a request stalls indefinitely
+    let loadingState = true;
+    let capturedTimeoutError = null;
+    try {
+      await executeWithTimeout(
+        () => new Promise(() => {}),
+        { timeoutMs: 80, timeoutMessage: 'Simulated stalled socket timeout' }
+      );
+    } catch (err) {
+      capturedTimeoutError = err;
+    } finally {
+      loadingState = false;
+    }
+    assert(
+      loadingState === false &&
+        capturedTimeoutError?.code === 'ECONNABORTED' &&
+        capturedTimeoutError?.isTimeout === true,
+      '0B. executeWithTimeout settles hanging requests and always clears loading state'
+    );
+
+    // 0C. AbortController cancellation settles cleanly
+    const externalController = new AbortController();
+    let cancelErr = null;
+    setTimeout(() => externalController.abort(), 30);
+    try {
+      await executeWithTimeout(() => new Promise(() => {}), {
+        timeoutMs: 2000,
+        signal: externalController.signal,
+      });
+    } catch (err) {
+      cancelErr = err;
+    }
+    assert(
+      isRequestCanceled(cancelErr),
+      '0C. executeWithTimeout honors AbortSignal cancellation cleanly'
+    );
+
+    // 0D. Verify root /api responds 404 (not valid endpoint) while /api/health & /api/products succeed
+    const apiRoot = await client.get('');
+    assert(
+      apiRoot.status === 404,
+      '0D. GET /api itself returns 404 as expected (endpoints live under /api/*)'
+    );
+    // 1. Health Check
     const health = await client.get('/health');
     assert(
       health.status === 200 && health.data?.success === true,
-      '1. GET /api/health reachable over host LAN IP'
+      `1. GET /api/health reachable at ${TARGET_API_URL}`
     );
 
     // 2. Public Catalog Listing

@@ -15,7 +15,8 @@ import {
   getErrorMessage,
 } from '../services/api';
 import { storage } from '../services/storage';
-import { STORAGE_KEYS, DEFAULT_API_URL } from '../constants/config';
+import { STORAGE_KEYS, DEFAULT_API_URL, BACKEND_PORT } from '../constants/config';
+import { normalizeApiUrl } from '../utils/url';
 
 export const AuthContext = createContext(null);
 
@@ -32,10 +33,10 @@ export const AuthProvider = ({ children }) => {
       const data = await api.checkHealth();
       setServerHealth({ reachable: true, message: data.message });
       return true;
-    } catch {
+    } catch (err) {
       setServerHealth({
         reachable: false,
-        message: 'Cannot reach backend server. Check Wi-Fi network and LAN IP.',
+        message: getErrorMessage(err),
       });
       return false;
     }
@@ -56,26 +57,18 @@ export const AuthProvider = ({ children }) => {
     const bootstrapAsync = async () => {
       try {
         setIsLoading(true);
-        await initApiConfig();
-
-        const savedUrl = await storage.getItem(STORAGE_KEYS.API_URL_OVERRIDE);
-        if (savedUrl && typeof savedUrl === 'string') {
-          setApiUrl(savedUrl);
-          updateApiBaseUrl(savedUrl);
-        } else {
-          setApiUrl(getApiBaseUrl());
-        }
+        const { apiUrl: resolvedUrl, token: savedToken } = await initApiConfig();
+        setApiUrl(resolvedUrl || getApiBaseUrl());
 
         // Non-blocking health check
         checkServerStatus().catch(() => {});
 
-        const savedToken = await storage.getSecureItem(STORAGE_KEYS.JWT_TOKEN);
         if (savedToken) {
           setToken(savedToken);
           setInMemoryToken(savedToken);
 
           try {
-            const meData = await api.getMe();
+            const meData = await api.getMe({ timeoutMs: 6000 });
             if (meData.success && meData.user) {
               setUser(meData.user);
               await storage.setItem(STORAGE_KEYS.USER_DATA, meData.user);
@@ -160,8 +153,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const setApiBaseUrlOverride = async (newUrl) => {
-    if (!newUrl) return false;
-    const cleanUrl = newUrl.trim().replace(/\/+$/, '');
+    const cleanUrl = normalizeApiUrl(newUrl, BACKEND_PORT);
+    if (!cleanUrl) return false;
     setApiUrl(cleanUrl);
     updateApiBaseUrl(cleanUrl);
     await storage.setItem(STORAGE_KEYS.API_URL_OVERRIDE, cleanUrl);
