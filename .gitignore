@@ -3,10 +3,12 @@
 # dependencies
 node_modules/
 
-# Expo
+# Expo & Build outputs
 .expo/
 dist/
+build/
 web-build/
+coverage/
 expo-env.d.ts
 
 # Native
