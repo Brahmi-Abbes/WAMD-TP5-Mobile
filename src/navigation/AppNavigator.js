@@ -4,11 +4,26 @@
  */
 
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import TabNavigator from './TabNavigator';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../hooks/useAuth';
 import { colors } from '../constants/theme';
+
+const navigationTheme = {
+  ...DefaultTheme,
+  dark: false,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: colors.primary,
+    background: colors.background,
+    card: colors.card,
+    text: colors.text,
+    border: colors.border,
+    notification: colors.primary,
+  },
+  fonts: DefaultTheme.fonts,
+};
 
 export const AppNavigator = () => {
   const { isLoading } = useAuth();
@@ -18,19 +33,7 @@ export const AppNavigator = () => {
   }
 
   return (
-    <NavigationContainer
-      theme={{
-        dark: false,
-        colors: {
-          primary: colors.primary,
-          background: colors.background,
-          card: colors.card,
-          text: colors.text,
-          border: colors.border,
-          notification: colors.primary,
-        },
-      }}
-    >
+    <NavigationContainer theme={navigationTheme}>
       <TabNavigator />
     </NavigationContainer>
   );
